@@ -1,27 +1,40 @@
 import OpenAI from "openai";
 
+// Allowed origins (add your own frontends here)
+const allowedOrigins = [
+  /\.thoughtspot\.cloud$/,        // any TS cloud instance
+  /\.vercel\.app$/,               // your Vercel hosts
+];
+
+function isAllowedOrigin(origin) {
+  if (!origin) return false;
+  try {
+    const hostname = new URL(origin).hostname;
+    return allowedOrigins.some(pattern => pattern.test(hostname));
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(req, res) {
+  const origin = req.headers.origin;
+
   // -------------------------
-  // 1. CORS HEADERS
+  // CORS HEADERS
   // -------------------------
+  if (isAllowedOrigin(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+  }
+
   res.setHeader("Access-Control-Allow-Credentials", "true");
-  res.setHeader(
-    "Access-Control-Allow-Origin",
-    req.headers.origin && /\.thoughtspot\.cloud$/.test(
-      new URL(req.headers.origin).hostname
-    )
-      ? req.headers.origin  // allow ONLY ThoughtSpot cloud subdomains dynamically
-      : "https://thoughtspot.cloud"
-  );
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
-  // Preflight (OPTIONS)
+  // Preflight
   if (req.method === "OPTIONS") {
     return res.status(200).end();
   }
 
-  // Block all non-POST methods
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Only POST allowed" });
   }
@@ -33,17 +46,15 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Missing prompt" });
     }
 
-    const client = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
-    });
+    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
     const completion = await client.chat.completions.create({
       model: "gpt-4o-mini",
       messages: [
         { role: "system", content: "You are an expert data analyst." },
-        { role: "user", content: prompt }
+        { role: "user", content: prompt },
       ],
-      temperature: 0.4
+      temperature: 0.4,
     });
 
     const text = completion.choices[0].message.content;
@@ -55,7 +66,7 @@ export default async function handler(req, res) {
 
     return res.status(500).json({
       error: "LLM request failed",
-      details: error.message
+      details: error.message,
     });
   }
 }
